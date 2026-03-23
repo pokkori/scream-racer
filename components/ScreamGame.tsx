@@ -65,6 +65,12 @@ function drawCar(ctx: CanvasRenderingContext2D, car: CarState) {
   ctx.shadowBlur = 0;
   ctx.restore();
 }
+
+function getTodayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export default function ScreamGame() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -84,10 +90,36 @@ export default function ScreamGame() {
   const [elapsed, setElapsed] = useState(0);
   const [finalTime, setFinalTime] = useState(0);
   const [bestTime, setBestTime] = useState<number | null>(null);
+  const [streak, setStreak] = useState(0);
+  const [playCount, setPlayCount] = useState(0);
 
   useEffect(() => {
     const bt = localStorage.getItem("scream_racer_best");
     if (bt) setBestTime(parseFloat(bt));
+
+    // ストリーク計算
+    const todayKey = getTodayKey();
+    const lastPlayDate = localStorage.getItem("scream_racer_last_play_date");
+    const storedStreak = parseInt(localStorage.getItem("scream_racer_streak") || "0", 10);
+    const storedCount = parseInt(localStorage.getItem("scream_racer_play_count") || "0", 10);
+    setPlayCount(storedCount);
+
+    if (lastPlayDate === todayKey) {
+      setStreak(storedStreak);
+    } else if (lastPlayDate) {
+      // 昨日プレイしていたか確認
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yesterdayKey = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, "0")}-${String(yesterday.getDate()).padStart(2, "0")}`;
+      if (lastPlayDate === yesterdayKey) {
+        setStreak(storedStreak);
+      } else {
+        setStreak(0);
+        localStorage.setItem("scream_racer_streak", "0");
+      }
+    } else {
+      setStreak(0);
+    }
   }, []);
 
   const getMicVolume = useCallback((): number => {
@@ -112,7 +144,7 @@ export default function ScreamGame() {
       analyserRef.current = analyser;
       dataArrayRef.current = new Uint8Array(analyser.frequencyBinCount);
     } catch {
-      setError("Microphone access required! Please allow microphone and try again.");
+      setError("マイクへのアクセスが必要です。マイクを許可してからもう一度お試しください。");
       return;
     }
     carRef.current = { x: START_X, y: START_Y, angle: -Math.PI / 2, speed: 0, laps: 0, slip: false };
@@ -123,10 +155,12 @@ export default function ScreamGame() {
     setLaps(0); setElapsed(0); setFinalTime(0);
     setPhase("playing");
   }, []);
+
   useEffect(() => {
     if (phase !== "playing") return;
     const canvas = canvasRef.current; if (!canvas) return;
-    const ctxMaybe = canvas.getContext("2d"); if (!ctxMaybe) return; const ctx: CanvasRenderingContext2D = ctxMaybe;
+    const ctxMaybe = canvas.getContext("2d"); if (!ctxMaybe) return;
+    const ctx: CanvasRenderingContext2D = ctxMaybe;
 
     function loop(now: number) {
       if (finishedRef.current) return;
@@ -164,6 +198,24 @@ export default function ScreamGame() {
             localStorage.setItem("scream_racer_best", String(newBest));
             return newBest;
           });
+          // ストリーク更新
+          const todayKey = getTodayKey();
+          const lastPlayDate = localStorage.getItem("scream_racer_last_play_date");
+          const storedStreak = parseInt(localStorage.getItem("scream_racer_streak") || "0", 10);
+          let newStreak = storedStreak;
+          if (lastPlayDate !== todayKey) {
+            const yesterday = new Date();
+            yesterday.setDate(yesterday.getDate() - 1);
+            const yesterdayKey = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, "0")}-${String(yesterday.getDate()).padStart(2, "0")}`;
+            newStreak = lastPlayDate === yesterdayKey ? storedStreak + 1 : 1;
+            localStorage.setItem("scream_racer_streak", String(newStreak));
+            localStorage.setItem("scream_racer_last_play_date", todayKey);
+            setStreak(newStreak);
+          }
+          // プレイ回数更新
+          const newCount = parseInt(localStorage.getItem("scream_racer_play_count") || "0", 10) + 1;
+          localStorage.setItem("scream_racer_play_count", String(newCount));
+          setPlayCount(newCount);
           cancelAnimationFrame(rafRef.current);
           setPhase("result");
           return;
@@ -181,13 +233,13 @@ export default function ScreamGame() {
       drawCar(ctx, car);
       ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(0, 0, CANVAS_W, 44);
       ctx.fillStyle = "#ef4444"; ctx.font = "bold 14px system-ui"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-      ctx.fillText("Lap " + String(Math.min(car.laps + 1, TOTAL_LAPS)) + "/" + String(TOTAL_LAPS), 12, 22);
+      ctx.fillText("ラップ " + String(Math.min(car.laps + 1, TOTAL_LAPS)) + "/" + String(TOTAL_LAPS), 12, 22);
       ctx.textAlign = "right";
-      ctx.fillText(currentElapsed.toFixed(1) + "s", CANVAS_W - 12, 22);
+      ctx.fillText(currentElapsed.toFixed(1) + "秒", CANVAS_W - 12, 22);
       if (car.slip) {
         ctx.fillStyle = "rgba(255,102,0,0.3)"; ctx.fillRect(0, 44, CANVAS_W, CANVAS_H - 44);
         ctx.fillStyle = "#ff6600"; ctx.font = "bold 24px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText("SLIP!", CANVAS_W / 2, CANVAS_H / 2);
+        ctx.fillText("スリップ!", CANVAS_W / 2, CANVAS_H / 2);
       }
       rafRef.current = requestAnimationFrame(loop);
     }
@@ -202,34 +254,79 @@ export default function ScreamGame() {
     const sec = (s % 60).toFixed(2).padStart(5, "0");
     return m + ":" + sec;
   };
-  const shareText = "\uD83C\uDFCE\uFE0F Scream Racer!\nFinished 3 laps in " + formatTime(finalTime) + "!\nCan you beat me?\n#ScreamRacer";
-  const shareUrl = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(shareText);
+
+  const shareText = `スクリームレーサー!\n3ラップを${formatTime(finalTime)}で完走!\n君は勝てる?\n#スクリームレーサー #声ゲーム`;
+  const shareUrl = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(shareText) + "&url=" + encodeURIComponent("https://scream-racer.vercel.app");
 
   if (phase === "result") {
     const isNewBest = bestTime !== null && Math.abs(finalTime - bestTime) < 0.001;
     return (
-      <div className="min-h-dvh flex items-center justify-center px-4"
-        style={{ background: "linear-gradient(160deg, #0a0a0a, #0a0020)" }}>
-        <div className="w-full max-w-sm rounded-2xl p-6 text-center"
-          style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.4)" }}>
-          <div className="text-5xl mb-2">\uD83C\uDFC1</div>
-          <h2 className="text-2xl font-black mb-1" style={{ color: "#ef4444" }}>Race Complete!</h2>
-          <div className="text-4xl font-black mb-4 text-white">{formatTime(finalTime)}</div>
-          {isNewBest && <div className="text-yellow-400 font-bold mb-3">\uD83C\uDF89 New Best Time!</div>}
-          {bestTime !== null && !isNewBest && <div className="text-red-400 text-sm mb-3">Best: {formatTime(bestTime)}</div>}
+      <div
+        className="min-h-dvh flex items-center justify-center px-4"
+        style={{ background: "linear-gradient(160deg, #0a0a0a, #0a0020)" }}
+      >
+        <div
+          className="w-full max-w-sm rounded-2xl p-6 text-center"
+          style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.4)" }}
+          role="region"
+          aria-label="レース結果"
+        >
+          <div aria-hidden="true" className="text-5xl mb-2">🏁</div>
+          <h2 className="text-2xl font-black mb-1" style={{ color: "#ef4444" }}>レース完走！</h2>
+          <div className="text-4xl font-black mb-2 text-white" aria-label={`タイム: ${formatTime(finalTime)}`}>
+            {formatTime(finalTime)}
+          </div>
+          {isNewBest && (
+            <div className="text-yellow-400 font-bold mb-2" role="status" aria-live="polite">
+              NEW BEST TIME!
+            </div>
+          )}
+          {bestTime !== null && !isNewBest && (
+            <div className="text-red-400 text-sm mb-2">
+              ベスト: {formatTime(bestTime)}
+            </div>
+          )}
+          {streak > 0 && (
+            <div
+              className="text-orange-400 text-sm mb-3 font-bold"
+              role="status"
+              aria-label={`${streak}日連続プレイ中`}
+            >
+              {streak}日連続プレイ中 / 通算{playCount}回
+            </div>
+          )}
           <div className="space-y-2">
-            <button onClick={startGame}
+            <button
+              onClick={startGame}
               className="w-full py-3 rounded-xl font-black text-white"
-              style={{ background: "linear-gradient(135deg, #ef4444, #991b1b)" }}>
-              Race Again \uD83C\uDFCE\uFE0F
+              style={{
+                background: "linear-gradient(135deg, #ef4444, #991b1b)",
+                minHeight: "48px",
+              }}
+              aria-label="もう一度レースを開始する"
+            >
+              もう一度レース
             </button>
-            <a href={shareUrl} target="_blank" rel="noopener noreferrer"
+            <a
+              href={shareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               className="w-full py-3 rounded-xl font-bold text-white"
-              style={{ background: "#1a1a1a", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
-              <svg viewBox="0 0 24 24" style={{ width: "16px", height: "16px", fill: "currentColor" }}>
+              style={{
+                background: "#1a1a1a",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "8px",
+                minHeight: "48px",
+                border: "1px solid rgba(255,255,255,0.1)",
+              }}
+              aria-label="Xにタイムをシェアする"
+            >
+              <svg viewBox="0 0 24 24" style={{ width: "16px", height: "16px", fill: "currentColor" }} aria-hidden="true">
                 <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.73-8.835L1.254 2.25H8.08l4.253 5.622zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
               </svg>
-              Share Time
+              タイムをシェア
             </a>
           </div>
         </div>
@@ -238,47 +335,115 @@ export default function ScreamGame() {
   }
 
   return (
-    <div className="min-h-dvh flex flex-col items-center"
-      style={{ background: "linear-gradient(160deg, #0a0a0a, #0a0020)" }}>
+    <div
+      className="min-h-dvh flex flex-col items-center"
+      style={{ background: "linear-gradient(160deg, #0a0a0a, #0a0020)" }}
+    >
       <div className="w-full max-w-sm px-3 py-2 flex items-center justify-between">
-        <a href="/" className="text-red-600 text-sm">&larr; Back</a>
-        <span className="font-black text-base" style={{ color: "#ef4444" }}>\uD83C\uDFCE\uFE0F Scream Racer</span>
-        <div />
+        <a
+          href="/"
+          className="text-red-600 text-sm"
+          aria-label="トップページへ戻る"
+          style={{ minHeight: "44px", display: "flex", alignItems: "center" }}
+        >
+          &larr; 戻る
+        </a>
+        <span className="font-black text-base" style={{ color: "#ef4444" }}>
+          スクリームレーサー
+        </span>
+        {streak > 0 ? (
+          <span
+            className="text-xs text-orange-400 font-bold"
+            aria-label={`${streak}日連続プレイ中`}
+          >
+            {streak}日
+          </span>
+        ) : (
+          <div aria-hidden="true" />
+        )}
       </div>
+
       <div className="relative w-full max-w-sm">
-        <canvas ref={canvasRef} width={CANVAS_W} height={CANVAS_H}
-          className="w-full rounded-2xl" style={{ background: "#0a0a0a" }} />
+        <canvas
+          ref={canvasRef}
+          width={CANVAS_W}
+          height={CANVAS_H}
+          className="w-full rounded-2xl"
+          style={{ background: "#0a0a0a" }}
+          aria-label="レーストラック - 声でスピードをコントロールしてください"
+          role="img"
+        />
         {phase === "idle" && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl"
-            style={{ background: "rgba(0,0,0,0.85)" }}>
-            <div className="text-6xl mb-3">\uD83C\uDFCE\uFE0F</div>
-            <h2 className="text-2xl font-black mb-2" style={{ color: "#ef4444" }}>Scream Racer</h2>
-            {error && <p className="text-red-400 text-sm text-center px-4 mb-3">{error}</p>}
-            {bestTime !== null && <p className="text-red-400 text-sm mb-3">Best: {formatTime(bestTime)}</p>}
-            <p className="text-gray-400 text-sm text-center px-6 mb-6">Scream into your mic to accelerate!</p>
-            <button onClick={startGame}
+          <div
+            className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl"
+            style={{ background: "rgba(0,0,0,0.85)" }}
+            role="dialog"
+            aria-label="ゲームスタート画面"
+          >
+            <div aria-hidden="true" className="text-6xl mb-3">🏎️</div>
+            <h2 className="text-2xl font-black mb-2" style={{ color: "#ef4444" }}>スクリームレーサー</h2>
+            {error && (
+              <p className="text-red-400 text-sm text-center px-4 mb-3" role="alert" aria-live="assertive">
+                {error}
+              </p>
+            )}
+            {bestTime !== null && (
+              <p className="text-red-400 text-sm mb-1" aria-label={`ベストタイム: ${formatTime(bestTime)}`}>
+                ベスト: {formatTime(bestTime)}
+              </p>
+            )}
+            {streak > 0 && (
+              <p className="text-orange-400 text-xs mb-3" aria-label={`${streak}日連続プレイ中`}>
+                {streak}日連続プレイ中
+              </p>
+            )}
+            <p className="text-gray-400 text-sm text-center px-6 mb-6">
+              マイクに叫んでアクセル全開！
+            </p>
+            <button
+              onClick={startGame}
               className="px-10 py-3 rounded-xl font-black text-white text-lg"
-              style={{ background: "linear-gradient(135deg, #ef4444, #991b1b)", boxShadow: "0 0 20px rgba(239,68,68,0.4)" }}>
-              Start Engine \uD83C\uDFCE\uFE0F
+              style={{
+                background: "linear-gradient(135deg, #ef4444, #991b1b)",
+                boxShadow: "0 0 20px rgba(239,68,68,0.4)",
+                minHeight: "52px",
+              }}
+              aria-label="レースを開始する（マイクアクセスが必要です）"
+            >
+              エンジン始動
             </button>
           </div>
         )}
       </div>
+
       {phase === "playing" && (
-        <div className="w-full max-w-sm px-3 mt-2">
+        <div className="w-full max-w-sm px-3 mt-2" role="status" aria-live="polite" aria-label={`ラップ ${Math.min(laps + 1, TOTAL_LAPS)} / ${TOTAL_LAPS} 経過時間 ${elapsed.toFixed(1)}秒`}>
           <div className="flex items-center gap-2">
-            <span className="text-xs text-red-500">VOL</span>
-            <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.1)" }}>
-              <div className="h-full rounded-full transition-all duration-75"
-                style={{ width: (volume * 100) + "%", background: volume > SLIP_THRESHOLD ? "#ef4444" : "#22c55e" }} />
+            <span className="text-xs text-red-500" aria-hidden="true">音量</span>
+            <div
+              className="flex-1 h-2 rounded-full overflow-hidden"
+              style={{ background: "rgba(255,255,255,0.1)" }}
+              role="progressbar"
+              aria-label={`音量レベル: ${Math.round(volume * 100)}%`}
+              aria-valuenow={Math.round(volume * 100)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className="h-full rounded-full transition-all duration-75"
+                style={{
+                  width: (volume * 100) + "%",
+                  background: volume > SLIP_THRESHOLD ? "#ef4444" : "#22c55e",
+                }}
+              />
             </div>
-            <span className="text-xs text-red-400">{Math.round(volume * 100)}%</span>
+            <span className="text-xs text-red-400" aria-hidden="true">{Math.round(volume * 100)}%</span>
           </div>
-          <p className="text-center text-xs text-red-700 mt-1">
-            {volume > SLIP_THRESHOLD ? "\u26A0\uFE0F Too loud on corners!" : volume > 0.3 ? "\uD83D\uDD25 GO GO GO!" : "\uD83C\uDFA4 SCREAM!"}
+          <p className="text-center text-xs text-red-700 mt-1" aria-hidden="true">
+            {volume > SLIP_THRESHOLD ? "コーナーでは声を抑えて！" : volume > 0.3 ? "GO GO GO!" : "叫べ！"}
           </p>
-          <p className="text-center text-xs text-gray-600 mt-1">
-            Lap {Math.min(laps + 1, TOTAL_LAPS)}/{TOTAL_LAPS} &mdash; {elapsed.toFixed(1)}s
+          <p className="text-center text-xs text-gray-600 mt-1" aria-hidden="true">
+            ラップ {Math.min(laps + 1, TOTAL_LAPS)}/{TOTAL_LAPS} &mdash; {elapsed.toFixed(1)}秒
           </p>
         </div>
       )}

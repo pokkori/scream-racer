@@ -1,9 +1,39 @@
 import type { Metadata } from "next";
 import "./globals.css";
+
 export const metadata: Metadata = {
-  title: "🏎️ Scream Racer | Scream to accelerate!",
-  description: "Your voice IS the accelerator! Scream to go fast, stay quiet on corners. How fast can you lap?",
+  metadataBase: new URL("https://scream-racer.vercel.app"),
+  title: "スクリームレーサー - 叫んでアクセル！声で操るレーシングゲーム",
+  description: "マイクに叫んでアクセル全開！声の大きさでスピードをコントロールする超ユニークなレーシングゲーム。3周のタイムを競え。無料・ブラウザで即プレイ。",
+  keywords: ["スクリームレーサー", "声ゲーム", "レーシングゲーム", "マイクゲーム", "叫ぶゲーム", "ブラウザゲーム", "無料ゲーム"],
+  openGraph: {
+    title: "スクリームレーサー - 叫んでアクセル！",
+    description: "声の大きさでスピードをコントロール！3周のタイムを競うユニークなレーシングゲーム。",
+    url: "https://scream-racer.vercel.app",
+    siteName: "スクリームレーサー",
+    images: [
+      {
+        url: "https://scream-racer.vercel.app/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "スクリームレーサー - 叫んでアクセル！声で操るレーシングゲーム",
+      },
+    ],
+    locale: "ja_JP",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "スクリームレーサー - 叫んでアクセル！",
+    description: "声の大きさでスピードをコントロール！3周のタイムを競うユニークなレーシングゲーム。",
+    images: ["https://scream-racer.vercel.app/opengraph-image"],
+  },
 };
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="en"><body>{children}</body></html>;
+  return (
+    <html lang="ja">
+      <body>{children}</body>
+    </html>
+  );
 }
