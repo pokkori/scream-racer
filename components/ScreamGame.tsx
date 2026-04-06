@@ -271,7 +271,19 @@ export default function ScreamGame() {
           role="region"
           aria-label="レース結果"
         >
-          <div aria-hidden="true" className="text-5xl mb-2">🏁</div>
+          <div aria-hidden="true" className="text-5xl mb-2">
+            <svg className="w-12 h-12 mx-auto" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+              <rect x="4" y="12" width="40" height="24" rx="4" fill="#1a1a1a" stroke="#ef4444" strokeWidth="2"/>
+              <rect x="4" y="12" width="10" height="8" fill="#fff"/>
+              <rect x="14" y="12" width="10" height="8" fill="#1a1a1a"/>
+              <rect x="24" y="12" width="10" height="8" fill="#fff"/>
+              <rect x="34" y="12" width="10" height="8" fill="#1a1a1a"/>
+              <rect x="4" y="20" width="10" height="8" fill="#1a1a1a"/>
+              <rect x="14" y="20" width="10" height="8" fill="#fff"/>
+              <rect x="24" y="20" width="10" height="8" fill="#1a1a1a"/>
+              <rect x="34" y="20" width="10" height="8" fill="#fff"/>
+            </svg>
+          </div>
           <h2 className="text-2xl font-black mb-1" style={{ color: "#ef4444" }}>レース完走！</h2>
           <div className="text-4xl font-black mb-2 text-white" aria-label={`タイム: ${formatTime(finalTime)}`}>
             {formatTime(finalTime)}
@@ -380,7 +392,16 @@ export default function ScreamGame() {
             role="dialog"
             aria-label="ゲームスタート画面"
           >
-            <div aria-hidden="true" className="text-6xl mb-3">🏎️</div>
+            <div aria-hidden="true" className="text-6xl mb-3">
+              <svg className="w-16 h-16 mx-auto" viewBox="0 0 64 40" fill="none" aria-hidden="true">
+                <rect x="4" y="16" width="56" height="18" rx="6" fill="#ef4444"/>
+                <rect x="14" y="8" width="28" height="14" rx="4" fill="#dc2626"/>
+                <circle cx="16" cy="36" r="6" fill="#1a1a1a" stroke="#ef4444" strokeWidth="2"/>
+                <circle cx="48" cy="36" r="6" fill="#1a1a1a" stroke="#ef4444" strokeWidth="2"/>
+                <rect x="18" y="10" width="10" height="8" rx="2" fill="#93c5fd" opacity="0.7"/>
+                <rect x="30" y="10" width="10" height="8" rx="2" fill="#93c5fd" opacity="0.7"/>
+              </svg>
+            </div>
             <h2 className="text-2xl font-black mb-2" style={{ color: "#ef4444" }}>スクリームレーサー</h2>
             {error && (
               <p className="text-red-400 text-sm text-center px-4 mb-3" role="alert" aria-live="assertive">
